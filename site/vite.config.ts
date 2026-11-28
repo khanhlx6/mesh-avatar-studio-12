@@ -11,11 +11,35 @@ import { mediapipeAssets } from '../src/server/mediapipe-assets';
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // Forward slashes on every platform, as Vite matches deny patterns against normalized paths.
 const repository = fromHere('..').replace(/\\/g, '/').replace(/\/$/, '');
-const base = '/mesh-avatar-studio/';
 // External mesh-avatar-element embeds use this path as their default src; keep it stable.
 const avatarFile = 'miko.mavatar';
+// GitHub Pages serves project sites at https://<owner>.github.io/<repository-name>/.
+// Derive both parts from the deploying repository so forks build with their own paths
+// (a checkout named mesh-avatar-studio-12 must not reuse the upstream base path).
 const pagesOwner = process.env.GITHUB_REPOSITORY_OWNER || 'khanhlegood12';
+const pagesRepository = process.env.GITHUB_REPOSITORY?.split('/')[1] || 'mesh-avatar-studio';
+const base = `/${pagesRepository}/`;
 const publishedUrl = `https://${pagesOwner}.github.io${base}`;
+// Pages hardcode the official site URL in canonical, hreflang, og:url and QR fallback links;
+// point them at the deployment that is actually being built. Mentions of the published
+// mesh-avatar-element's default avatar keep the official URL, because the npm package
+// always loads that file from the official site.
+const officialSiteUrl = 'https://khanhlegood12.github.io/mesh-avatar-studio';
+const publishedSiteUrl = publishedUrl.replace(/\/$/, '');
+
+function publishedLinks(): Plugin {
+  return {
+    name: 'site-published-links',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html
+          .replaceAll(officialSiteUrl, publishedSiteUrl)
+          .replaceAll(`${publishedSiteUrl}/${avatarFile}`, `${officialSiteUrl}/${avatarFile}`);
+      },
+    },
+  };
+}
 
 function socialImage(): Plugin {
   return {
@@ -81,7 +105,7 @@ export default defineConfig({
   base,
   publicDir: false,
   // The Player page tracks the face in the browser with the same local MediaPipe files as Studio.
-  plugins: [react(), sampleAvatar(), socialImage(), mediapipeAssets(fromHere('..'), base)],
+  plugins: [react(), sampleAvatar(), publishedLinks(), socialImage(), mediapipeAssets(fromHere('..'), base)],
   resolve: { alias: { 'mesh-avatar': fromHere('../packages/runtime/src/index.ts') } },
   server: {
     host: '127.0.0.1',
